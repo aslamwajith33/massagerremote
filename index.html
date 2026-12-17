@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Massager remote</title>
+<style>
+  :root {
+    --page: #e9d3d2;
+    --shell: #f6e6e4;
+    --well: #ecd6d4;
+    --line: #d3b4b3;
+    --ink: #3a2230;
+    --soft: #76565f;
+    --motor: #6b2f52;
+    --heat1: #e0a03a;
+    --heat2: #d97a2b;
+    --heat3: #c24a22;
+    --led: #1f9d57;
+    --warn: #8f2f1c;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    padding: 24px 16px 40px;
+    background: var(--page);
+    color: var(--ink);
+    font: 16px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+  main {
+    max-width: 400px;
+    margin: 0 auto;
+    padding: 28px 24px 24px;
+    background: var(--shell);
+    border-radius: 56px 56px 36px 36px;
+    box-shadow: 0 1px 0 #fff inset, 0 18px 40px -22px rgba(58, 34, 48, .55);
+  }
+  h1 { margin: 0; font-size: 1.35rem; font-weight: 600; letter-spacing: -.01em; text-align: center; }
+  h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+  p { margin: 0; }
+
+  .link { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
+  .link p { color: var(--soft); min-width: 0; }
+
+  button {
+    font: inherit;
+    color: inherit;
+    border: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:focus-visible, summary:focus-visible { outline: 3px solid var(--motor); outline-offset: 3px; }
+  button:disabled { cursor: not-allowed; }
+
+  .small {
+    flex: none;
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 22px;
+    background: var(--motor);
+    color: #fff;
+    font-weight: 600;
+  }
+  .small.quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .small:disabled { opacity: .55; }
+
+  [hidden] { display: none !important; }
+  #pinForm { margin-top: 14px; padding: 16px 0 0; border-top: 1px solid var(--line); }
+  #pinForm label { display: block; margin-bottom: 8px; font-weight: 600; }
+  .pinRow { display: flex; gap: 10px; }
+  #pin { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 1.5px solid var(--soft); border-radius: 14px; background: #fff; color: var(--ink); font-family: inherit; font-size: 1.25rem; font-weight: 600; letter-spacing: .2em; }
+  #pin:focus-visible { outline: 3px solid var(--motor); outline-offset: 2px; }
+  .pinRow .small { min-height: 48px; }
+
+  .power { display: grid; justify-items: center; gap: 12px; margin: 30px 0 28px; }
+  #power {
+    width: 124px;
+    height: 124px;
+    border-radius: 50%;
+    background: var(--well);
+    color: var(--soft);
+    box-shadow: inset 0 0 0 5px var(--line);
+    transition: box-shadow .25s, color .25s, background .25s;
+  }
+  #power svg { display: block; margin: auto; }
+  #power[aria-pressed="true"] { background: #fff; color: var(--led); box-shadow: inset 0 0 0 5px var(--led), 0 0 26px -4px var(--led); }
+  #power:disabled { opacity: .5; }
+  #powerText { font-weight: 600; }
+
+  .group { padding: 18px 0; border-top: 1px solid var(--line); }
+  .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+  .head span { color: var(--soft); }
+  .levels { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; align-items: end; }
+  .levels button {
+    height: 52px;
+    border-radius: 14px;
+    background: var(--well);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    transition: background .2s, color .2s;
+  }
+  .levels button.fill { background: var(--fill); color: #fff; }
+  .levels button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--shell), 0 0 0 4px var(--ink); }
+  .levels button:disabled { opacity: .45; }
+  #motor button { --fill: var(--motor); }
+  #heater button:nth-child(2) { --fill: var(--heat1); }
+  #heater button:nth-child(3) { --fill: var(--heat2); }
+  #heater button:nth-child(4) { --fill: var(--heat3); }
+  #heater button:nth-child(2).fill { color: var(--ink); }
+  .note { margin-top: 12px; color: var(--soft); font-size: .9rem; }
+
+  #message { min-height: 3em; padding: 14px 0 4px; border-top: 1px solid var(--line); }
+  #message.warn { color: var(--warn); font-weight: 600; }
+
+  details { margin-top: 10px; }
+  summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+  details p { color: var(--soft); font-size: .95rem; margin-bottom: 12px; }
+  .fix { display: grid; gap: 8px; }
+  .fix button { text-align: left; padding: 10px 18px; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Massager remote</h1>
+
+  <div class="link">
+    <p id="linkText">Not connected</p>
+    <button id="disconnect" class="small quiet" type="button" hidden>Disconnect</button>
+  </div>
+
+  <form id="pinForm">
+    <label for="pin">6-digit PIN</label>
+    <div class="pinRow">
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6">
+      <button id="connect" class="small" type="submit">Connect</button>
+    </div>
+  </form>
+
+  <div class="power">
+    <button id="power" type="button" aria-pressed="false" aria-label="Massager power" disabled>
+      <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.6 6.8a8 8 0 1 0 10.8 0"/></svg>
+    </button>
+    <p id="powerText">Off</p>
+  </div>
+
+  <section class="group" aria-labelledby="motorTitle">
+    <div class="head"><h2 id="motorTitle">Motor</h2><span id="motorText">Off</span></div>
+    <div class="levels" id="motor"></div>
+  </section>
+
+  <section class="group" aria-labelledby="heaterTitle">
+    <div class="head"><h2 id="heaterTitle">Heater</h2><span id="heaterText">Off</span></div>
+    <div class="levels" id="heater"></div>
+    <p class="note">Stay nearby while it is on. The massager turns off after 15 minutes of heat, or 10 seconds after the last phone or laptop disconnects with the heater on.</p>
+  </section>
+
+  <p id="message" role="status">Enter the PIN, press Connect and choose Massager-NRF.</p>
+
+  <details>
+    <summary>The page doesn't match the massager</summary>
+    <p>This happens if a button on the massager was pressed by hand. Make the massager match one of these, then press it. These don't press any button.</p>
+    <div class="fix">
+      <button class="small quiet" type="button" data-fix="r">Everything is off</button>
+      <button class="small quiet" type="button" data-fix="g">Green light on, motor and heater off</button>
+    </div>
+  </details>
+</main>
+
+<script>
+// Bluetooth addresses used by the NRF code (Nordic UART service)
+const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const SEND    = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const RECEIVE = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
+const $ = id => document.getElementById(id);
+const state = { link: 'off', power: 0, motor: 0, heater: 0, busy: 0 };
+let device = null, sender = null, incoming = '', queue = Promise.resolve(), problem = false;
+let answer = null;      // waiting for the NRF to check the PIN
+let saved = '';
+try { saved = localStorage.getItem('massagerPin') || ''; } catch {}
+
+// ---------- Draw the page ----------
+function makeLevels(id, letter, max) {
+  for (let n = 0; n <= max; n++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = n === 0 ? 'Off' : n;
+    b.setAttribute('aria-label', id + (n === 0 ? ' off' : ' level ' + n));
+    b.onclick = () => send(letter + n);
+    $(id).append(b);
+  }
+}
+
+function drawLevels(id, level) {
+  [...$(id).children].forEach((b, n) => {
+    b.classList.toggle('fill', n > 0 && n <= level);
+    b.setAttribute('aria-pressed', n === level);
+    b.disabled = state.link !== 'on' || !state.power || !!state.busy;
+  });
+  $(id + 'Text').textContent = level ? 'Level ' + level : 'Off';
+}
+
+function draw() {
+  const on = state.link === 'on';
+  $('linkText').textContent = { off: 'Not connected', wait: 'Connecting…', on: 'Connected' }[state.link];
+  $('pinForm').hidden = on;
+  $('disconnect').hidden = !on;
+  $('connect').disabled = $('pin').disabled = state.link === 'wait' || !navigator.bluetooth;
+  $('power').setAttribute('aria-pressed', !!state.power);
+  $('power').disabled = !on || (!!state.busy && !state.power);
+  $('powerText').textContent = on ? (state.busy ? 'Working…' : state.power ? 'On' : 'Off') : 'Connect first';
+  drawLevels('motor', state.motor);
+  drawLevels('heater', state.heater);
+  document.querySelectorAll('[data-fix]').forEach(b => b.disabled = !on || !!state.busy);
+}
+
+function say(text, warn) {
+  $('message').textContent = text;
+  $('message').className = warn ? 'warn' : '';
+}
+
+// ---------- Talk to the NRF ----------
+function send(command) {
+  queue = queue.then(() => sender.writeValueWithResponse(new TextEncoder().encode(command + '\n')))
+    .catch(() => say('The command was not sent. Check the connection and try again.', true));
+  return queue;
+}
+
+function readLine(line) {
+  const part = line.split(',');
+  if (part[0] === 'S' && part.length === 5) {
+    const wasBusy = state.busy;
+    [state.power, state.motor, state.heater, state.busy] = part.slice(1).map(Number);
+    if (state.busy && !wasBusy) { problem = false; say('Pressing the button…'); }
+    if (!state.busy && wasBusy && !problem) say(state.power ? 'Done.' : 'Done. The massager should be off.');
+    draw();
+  } else if (part[0] === 'K') {
+    if (answer) answer(part[1]);
+  } else if (part[0] === 'E') {
+    problem = true;
+    say({
+      OFF: 'Turn the massager on first.',
+      TIME: 'The heater was on for 15 minutes, so the massager was turned off.',
+      LOST: 'Bluetooth was lost, so the massager was turned off.'
+    }[part[1]] || 'Something went wrong. Try again.', true);
+  }
+}
+
+function onData(event) {
+  incoming += new TextDecoder().decode(event.target.value);
+  let end;
+  while ((end = incoming.indexOf('\n')) >= 0) {
+    const line = incoming.slice(0, end).trim();
+    incoming = incoming.slice(end + 1);
+    readLine(line);
+  }
+}
+
+function remember(pin) {
+  saved = pin;
+  try { pin ? localStorage.setItem('massagerPin', pin) : localStorage.removeItem('massagerPin'); } catch {}
+}
+
+function onLost() {
+  if (answer) answer('GONE');
+  if (state.link !== 'on') return;      // connect() explains what happened
+  const hot = state.heater > 0;
+  sender = null;
+  incoming = '';
+  Object.assign(state, { link: 'off', busy: 0 });
+  draw();
+  say(hot
+    ? 'Disconnected with the heater on. If no other phone or laptop is connected, the massager should turn off in 10 seconds. Check that the green light goes off.'
+    : 'Disconnected. Press Connect to use it again.', hot);
+}
+
+// Connects, sends the PIN and returns the NRF's answer.
+async function openLink(pin) {
+  const server = await device.gatt.connect();
+  const service = await server.getPrimaryService(SERVICE);
+  const receiver = await service.getCharacteristic(RECEIVE);
+  sender = await service.getCharacteristic(SEND);
+  receiver.removeEventListener('characteristicvaluechanged', onData);
+  receiver.addEventListener('characteristicvaluechanged', onData);
+  await receiver.startNotifications();
+  queue = Promise.resolve();
+  incoming = '';
+  const reply = new Promise(done => { answer = done; setTimeout(() => done('NONE'), 5000); });
+  await sender.writeValueWithResponse(new TextEncoder().encode('k' + pin + '\n'));
+  const result = await reply;
+  answer = null;
+  return result;
+}
+
+async function connect() {
+  const pin = $('pin').value.trim();
+  if (!/^[0-9]{6}$/.test(pin)) {
+    say('Enter the 6-digit PIN first.', true);
+    $('pin').focus();
+    return;
+  }
+  try {
+    const found = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
+    if (device !== found) {
+      device = found;
+      device.addEventListener('gattserverdisconnected', onLost);
+    }
+    state.link = 'wait';
+    draw();
+    say('Connecting…');
+    let result;
+    for (let tries = 1; ; tries++) {      // an old connection may still be closing
+      try {
+        result = await openLink(pin);
+        if (result !== 'GONE' && result !== 'NONE') break;
+        throw new Error(result);
+      } catch (error) {
+        answer = null;
+        if (tries === 5) throw error;
+        if (device.gatt.connected) device.gatt.disconnect();
+        say('Still connecting… keep this page open.');
+        await new Promise(done => setTimeout(done, 1500 * tries));
+      }
+    }
+    if (result !== 'OK') throw new Error(result);
+    remember(pin);
+    state.link = 'on';
+    draw();
+    say('Connected. Press the power button to turn the massager on.');
+    await send('s');
+  } catch (error) {
+    answer = null;
+    state.link = 'off';
+    if (device && device.gatt.connected) device.gatt.disconnect();
+    draw();
+    if (error.message === 'NO') {
+      remember('');
+      $('pin').value = '';
+      $('pin').focus();
+      say('That PIN is not right. Try again.', true);
+    } else if (error.message === 'WAIT') say('Too many wrong PINs. Wait one minute, then try again.', true);
+    else if (error.name === 'NotFoundError') say('No device was chosen. If Massager-NRF is not in the list, move closer, check that the NRF has power and Bluetooth is on, then press Connect.');
+    else say('Could not connect. Stay close to the NRF, close other pages using it, and press Connect again.', true);
+  }
+}
+
+// ---------- Buttons ----------
+makeLevels('motor', 'm', 4);
+makeLevels('heater', 'h', 3);
+$('pin').value = saved;
+$('pinForm').onsubmit = event => { event.preventDefault(); connect(); };
+$('disconnect').onclick = () => device.gatt.disconnect();
+$('power').onclick = () => send(state.power ? 'p0' : 'p1');
+document.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => send(b.dataset.fix));
+if (!navigator.bluetooth) say(/iPhone|iPad/.test(navigator.userAgent)
+  ? 'Safari and Chrome on iPhone cannot use Bluetooth. Open this link in the Bluefy app.'
+  : 'This browser cannot use Bluetooth. Open this link in Chrome or Edge.', true);
+draw();
+</script>
+</body>
+</html>
