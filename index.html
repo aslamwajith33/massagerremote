@@ -129,14 +129,14 @@
 
   <div class="link">
     <p id="linkText">Not connected</p>
-    <button id="disconnect" class="small quiet" type="button" hidden>Disconnect</button>
+    <button id="connect" class="small" type="button">Connect</button>
   </div>
 
-  <form id="pinForm">
+  <form id="pinForm" hidden>
     <label for="pin">6-digit PIN</label>
     <div class="pinRow">
       <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6">
-      <button id="connect" class="small" type="submit">Connect</button>
+      <button class="small" type="submit">Open</button>
     </div>
   </form>
 
@@ -158,7 +158,7 @@
     <p class="note">Stay nearby while it is on. The massager turns off after 15 minutes of heat, or 10 seconds after the last phone or laptop disconnects with the heater on.</p>
   </section>
 
-  <p id="message" role="status">Enter the PIN, press Connect and choose Massager-NRF.</p>
+  <p id="message" role="status">Turn on Bluetooth, press Connect and choose Massager-NRF.</p>
 
   <details>
     <summary>The page doesn't match the massager</summary>
@@ -207,9 +207,10 @@ function drawLevels(id, level) {
 function draw() {
   const on = state.link === 'on';
   $('linkText').textContent = { off: 'Not connected', wait: 'Connecting…', on: 'Connected' }[state.link];
-  $('pinForm').hidden = on;
-  $('disconnect').hidden = !on;
-  $('connect').disabled = $('pin').disabled = state.link === 'wait' || !navigator.bluetooth;
+  if (on) $('pinForm').hidden = true;
+  $('connect').textContent = on ? 'Disconnect' : 'Connect';
+  $('connect').className = on ? 'small quiet' : 'small';
+  $('connect').disabled = state.link === 'wait' || !navigator.bluetooth;
   $('power').setAttribute('aria-pressed', !!state.power);
   $('power').disabled = !on || (!!state.busy && !state.power);
   $('powerText').textContent = on ? (state.busy ? 'Working…' : state.power ? 'On' : 'Off') : 'Connect first';
@@ -260,6 +261,10 @@ function onData(event) {
   }
 }
 
+function reason(error) {
+  return '(Reason: ' + error.name + ', ' + error.message + ')';
+}
+
 function remember(pin) {
   saved = pin;
   try { pin ? localStorage.setItem('massagerPin', pin) : localStorage.removeItem('massagerPin'); } catch {}
@@ -298,13 +303,16 @@ async function openLink(pin) {
 
 async function connect() {
   const pin = $('pin').value.trim();
-  if (!/^[0-9]{6}$/.test(pin)) {
+  if (!$('pinForm').hidden && !/^[0-9]{6}$/.test(pin)) {
     say('Enter the 6-digit PIN first.', true);
     $('pin').focus();
     return;
   }
   try {
-    const found = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
+    const found = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [SERVICE] }, { name: 'Massager-NRF' }],
+      optionalServices: [SERVICE]
+    });
     if (device !== found) {
       device = found;
       device.addEventListener('gattserverdisconnected', onLost);
@@ -327,7 +335,7 @@ async function connect() {
       }
     }
     if (result !== 'OK') throw new Error(result);
-    remember(pin);
+    if (pin) remember(pin);
     state.link = 'on';
     draw();
     say('Connected. Press the power button to turn the massager on.');
@@ -337,14 +345,21 @@ async function connect() {
     state.link = 'off';
     if (device && device.gatt.connected) device.gatt.disconnect();
     draw();
-    if (error.message === 'NO') {
+    if (error.message === 'PIN') {
+      $('pinForm').hidden = false;
+      $('pin').focus();
+      say('This massager needs a PIN. Enter it and press Open.');
+    } else if (error.message === 'NO') {
+      $('pinForm').hidden = false;
       remember('');
       $('pin').value = '';
       $('pin').focus();
       say('That PIN is not right. Try again.', true);
     } else if (error.message === 'WAIT') say('Too many wrong PINs. Wait one minute, then try again.', true);
-    else if (error.name === 'NotFoundError') say('No device was chosen. If Massager-NRF is not in the list, move closer, check that the NRF has power and Bluetooth is on, then press Connect.');
-    else say('Could not connect. Stay close to the NRF, close other pages using it, and press Connect again.', true);
+    else if (/permission|denied/i.test(error.message)) say('Chrome is not allowed to use Bluetooth. In the phone settings, open Apps, Chrome, Permissions, and allow Nearby devices and Location. ' + reason(error), true);
+    else if (/adapter|turned off/i.test(error.message)) say('Bluetooth is off. Turn it on, then press Connect. ' + reason(error), true);
+    else if (error.name === 'NotFoundError') say('No device was chosen. If Massager-NRF is not in the list, move closer and check that the NRF has power, then press Connect.');
+    else say('Could not connect. Forget Massager-NRF in the Bluetooth settings, stay close to the NRF, and press Connect again. ' + reason(error), true);
   }
 }
 
@@ -353,7 +368,7 @@ makeLevels('motor', 'm', 4);
 makeLevels('heater', 'h', 3);
 $('pin').value = saved;
 $('pinForm').onsubmit = event => { event.preventDefault(); connect(); };
-$('disconnect').onclick = () => device.gatt.disconnect();
+$('connect').onclick = () => state.link === 'on' ? device.gatt.disconnect() : connect();
 $('power').onclick = () => send(state.power ? 'p0' : 'p1');
 document.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => send(b.dataset.fix));
 if (!navigator.bluetooth) say(/iPhone|iPad/.test(navigator.userAgent)
